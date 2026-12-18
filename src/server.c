@@ -75,6 +75,19 @@ int main(){
 
         printf("Received from client:\n%s\n", buffer);
     }
+    
+    const char *response = "Hello from my C server!";
+
+    ssize_t bytes_sent = send(client_fd, response, strlen(response), 0);
+
+    if (bytes_sent == -1) {
+    perror("send failed");
+    } else {
+        printf("Sent %zd bytes to client.\n", bytes_sent);
+    }
+    
+    close(client_fd);
+    close(server_fd);
 
     return 0;
 }
