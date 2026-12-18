@@ -37,5 +37,44 @@ int main(){
 
     printf("Socket bound successfully!\n");
 
+    if(listen(server_fd, 5) == -1){
+         perror("listen failed");
+         close(server_fd);
+         return 1;
+    }
+
+    printf("Server is listening on port 8080...\n");
+
+    printf("Waiting for client connection... \n");
+
+    int client_fd = accept(server_fd,NULL,NULL);
+
+    if(client_fd == -1){
+        perror("accept failed");
+        close(server_fd);
+        return 1;
+    }
+
+    printf("Client connected successfully!\n");
+
+    char buffer[1024];
+
+    ssize_t bytes_received = recv(
+        client_fd,
+        buffer,
+        sizeof(buffer) - 1,
+        0
+    );
+
+    if (bytes_received == -1) {
+        perror("recv failed");
+    } else if (bytes_received == 0) {
+        printf("Client disconnected.\n");
+    } else {
+        buffer[bytes_received] = '\0';
+
+        printf("Received from client:\n%s\n", buffer);
+    }
+
     return 0;
 }
