@@ -76,12 +76,48 @@ int main(){
         printf("Received from client:\n%s\n", buffer);
     }
     
-    const char *response = "Hello from my C server!";
+    // const char *response = "Hello from my C server!";
+    const char *body = "Hello from my C server!";
 
-    ssize_t bytes_sent = send(client_fd, response, strlen(response), 0);
+    char response[1024];
+
+    int response_length = snprintf(
+        response,
+        sizeof(response),
+        "HTTP/1.1 200 OK\r\n"
+        "Content-Type: text/plain\r\n"
+        "Content-Length: %zu\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+        "%s",
+        strlen(body),
+        body
+    );
+
+    // ssize_t bytes_sent = send(client_fd, response, strlen(response), 0);
+
+    // if (bytes_sent == -1) {
+    // perror("send failed");
+    // } else {
+    //     printf("Sent %zd bytes to client.\n", bytes_sent);
+    // }
+
+    if (response_length < 0 || response_length >= sizeof(response)) {
+    fprintf(stderr, "Failed to construct HTTP response\n");
+    close(client_fd);
+    close(server_fd);
+    return 1;
+    }
+
+    ssize_t bytes_sent = send(
+        client_fd,
+        response,
+        (size_t)response_length,
+        0
+    );
 
     if (bytes_sent == -1) {
-    perror("send failed");
+        perror("send failed");
     } else {
         printf("Sent %zd bytes to client.\n", bytes_sent);
     }
