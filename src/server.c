@@ -66,15 +66,30 @@ int main(){
         0
     );
 
-    if (bytes_received == -1) {
-        perror("recv failed");
-    } else if (bytes_received == 0) {
-        printf("Client disconnected.\n");
-    } else {
-        buffer[bytes_received] = '\0';
+    //here after receiving the bytes from the client, we have to standardize this according to the HTTP Request format.
+    buffer[bytes_received] = '\0';
 
-        printf("Received from client:\n%s\n", buffer);
+    char method[8],path[256],version[16];
+
+    int parsed = sscanf(buffer, "%7s %255s %15s",method,path,version);
+
+    if(parsed == 3){
+        printf("HTTP Method: %s\n", method);
+        printf("Request Path: %s\n", path);
+        printf("HTTP Version: %s\n", version);
+    }else{
+        printf("Invalid HTTP request line\n");
     }
+
+    // if (bytes_received == -1) {
+    //     perror("recv failed");
+    // } else if (bytes_received == 0) {
+    //     printf("Client disconnected.\n");
+    // } else {
+    //     buffer[bytes_received] = '\0';
+
+    //     printf("Received from client:\n%s\n", buffer);
+    // }
     
     // const char *response = "Hello from my C server!";
     const char *body = "Hello from my C server!";
