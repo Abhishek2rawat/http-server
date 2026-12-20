@@ -57,17 +57,52 @@ int main(){
 
     printf("Client connected successfully!\n");
 
-    char buffer[1024];
+    char buffer[8192];
+    size_t total_received = 0;
 
-    ssize_t bytes_received = recv(
-        client_fd,
-        buffer,
-        sizeof(buffer) - 1,
-        0
-    );
+    while (total_received < sizeof(buffer) - 1) {
+
+        ssize_t bytes_received = recv(
+            client_fd,
+            buffer + total_received,
+            sizeof(buffer) - 1 - total_received,
+            0
+        );
+
+        if (bytes_received == -1) {
+            perror("recv failed");
+            close(client_fd);
+            close(server_fd);
+            return 1;
+        }
+
+        if (bytes_received == 0) {
+            printf("Client disconnected before completing headers.\n");
+            close(client_fd);
+            close(server_fd);
+            return 1;
+        }
+
+        total_received += bytes_received;
+
+        buffer[total_received] = '\0';
+
+        if (strstr(buffer, "\r\n\r\n") != NULL) {
+            printf("Complete HTTP headers received!\n");
+            break;
+        }
+    }
+
+    if (strstr(buffer, "\r\n\r\n") == NULL) {
+        printf("HTTP headers too large or incomplete.\n");
+        close(client_fd);
+        close(server_fd);
+        return 1;
+    }
+
+    printf("Received HTTP request:\n%s\n", buffer);
 
     //here after receiving the bytes from the client, we have to standardize this according to the HTTP Request format.
-    buffer[bytes_received] = '\0';
 
     char method[8],path[256],version[16];
 
@@ -117,7 +152,7 @@ int main(){
     //     printf("Sent %zd bytes to client.\n", bytes_sent);
     // }
 
-    if (response_length < 0 || response_length >= sizeof(response)) {
+    if (response_length < 0 || (size_t)response_length >= sizeof(response)) {
     fprintf(stderr, "Failed to construct HTTP response\n");
     close(client_fd);
     close(server_fd);
