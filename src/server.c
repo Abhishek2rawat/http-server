@@ -6,6 +6,115 @@
 #include <string.h>
 #include <unistd.h>
 
+void parse_headers(char *buffer) {
+    char *line = strstr(buffer, "\r\n");
+
+    if (line == NULL) {
+        return;
+    }
+
+    line += 2; // Skip request line
+
+    while (1) {
+        char *line_end = strstr(line, "\r\n");
+
+        if (line_end == NULL || line_end == line) {
+            break;
+        }
+
+        char *colon = memchr(line, ':', (size_t)(line_end - line));
+
+        if (colon != NULL) {
+            char *name_start = line;
+            char *name_end = colon;
+
+            char *value_start = colon + 1;
+            char *value_end = line_end;
+
+            // Remove leading whitespace from value.
+            while (value_start < value_end &&
+                   (*value_start == ' ' || *value_start == '\t')) {
+                value_start++;
+            }
+
+            // Remove trailing whitespace from value.
+            while (value_end > value_start &&
+                   (*(value_end - 1) == ' ' ||
+                    *(value_end - 1) == '\t')) {
+                value_end--;
+            }
+
+            printf("Header: %.*s\n",
+                   (int)(name_end - name_start), name_start);
+
+            printf("Value: %.*s\n\n",
+                   (int)(value_end - value_start), value_start);
+        }
+
+        line = line_end + 2;
+    }
+}
+
+int get_content_length(char *buffer, size_t *content_length) {
+    char *header_end = strstr(buffer, "\r\n\r\n");
+
+    if (header_end == NULL) {
+        return -1;
+    }
+
+    char *line = strstr(buffer, "\r\n") + 2;
+
+    while (line < header_end) {
+        char *line_end = strstr(line, "\r\n");
+
+        if (line_end == NULL || line_end > header_end) {
+            return -1;
+        }
+
+        char *colon = memchr(line, ':', (size_t)(line_end - line));
+
+        if (colon != NULL &&
+            (size_t)(colon - line) == strlen("Content-Length") &&
+            strncasecmp(line, "Content-Length", strlen("Content-Length")) == 0) {
+
+            char *value = colon + 1;
+
+            while (value < line_end &&
+                   (*value == ' ' || *value == '\t')) {
+                value++;
+            }
+
+            if (value == line_end) {
+                return -1;
+            }
+
+            size_t length = 0;
+
+            while (value < line_end) {
+                if (*value < '0' || *value > '9') {
+                    return -1;
+                }
+
+                size_t digit = (size_t)(*value - '0');
+
+                if (length > (SIZE_MAX - digit) / 10) {
+                    return -1;
+                }
+
+                length = length * 10 + digit;
+                value++;
+            }
+
+            *content_length = length;
+            return 1;
+        }
+
+        line = line_end + 2;
+    }
+
+    return 0; // Content-Length not found
+}
+
 int main(){
 
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -101,6 +210,9 @@ int main(){
     }
 
     printf("Received HTTP request:\n%s\n", buffer);
+
+    //calling to the function to parse the headers
+    parse_headers(buffer);
 
     //here after receiving the bytes from the client, we have to standardize this according to the HTTP Request format.
 
