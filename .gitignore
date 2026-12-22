@@ -1,0 +1,11 @@
+# Compiled executable
+server
+
+# macOS debug symbols
+*.dSYM/
+
+# Object files
+*.o
+
+# macOS system files
+.DS_Store

@@ -19,5 +19,6 @@ $(TARGET): $(SRC)
 # Clean generated files
 clean:
 	rm -f $(TARGET)
+	rm -rf $(TARGET).dSYM
 
 .PHONY: all clean
