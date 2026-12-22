@@ -7,6 +7,37 @@
 #include <unistd.h>
 #include <stdint.h>   // SIZE_MAX
 #include <strings.h>  // strncasecmp()
+#include <stddef.h>
+#include <errno.h>
+
+int send_all(int client_fd, const char *data, size_t length) {
+    size_t total_sent = 0;
+
+    while (total_sent < length) {
+        ssize_t bytes_sent = send(
+            client_fd,
+            data + total_sent,
+            length - total_sent,
+            0
+        );
+
+        if (bytes_sent == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            return -1;
+        }
+
+        if (bytes_sent == 0) {
+            return -1;
+        }
+
+        total_sent += (size_t)bytes_sent;
+    }
+
+    return 0;
+}
 
 void parse_headers(char *buffer) {
     char *line = strstr(buffer, "\r\n");
@@ -116,6 +147,8 @@ int get_content_length(char *buffer, size_t *content_length) {
 
     return 0; // Content-Length not found
 }
+
+
 
 int main(){
 
@@ -394,18 +427,18 @@ int main(){
     return 1;
     }
 
-    ssize_t bytes_sent = send(
-        client_fd,
-        response,
-        (size_t)response_length,
-        0
-    );
-
-    if (bytes_sent == -1) {
-        perror("send failed");
-    } else {
-        printf("Sent %zd bytes to client.\n", bytes_sent);
+    if (send_all(client_fd, response, (size_t)response_length) == -1) {
+        perror("send_all failed");
+        close(client_fd);
+        close(server_fd);
+        return 1;
     }
+
+    // if (bytes_sent == -1) {
+    //     perror("send failed");
+    // } else {
+    //     printf("Sent %zd bytes to client.\n", bytes_sent);
+    // }
     
     close(client_fd);
     close(server_fd);
