@@ -295,6 +295,57 @@ int get_content_length(char *buffer, size_t *content_length) {
     return 1;
 }
 
+int get_transfer_encoding(char *buffer) {
+    char *header_end = strstr(buffer, "\r\n\r\n");
+
+    if (header_end == NULL) {
+        return -1;
+    }
+
+    char *request_line_end = strstr(buffer, "\r\n");
+
+    if (request_line_end == NULL || request_line_end >= header_end) {
+        return -1;
+    }
+
+    char *line = request_line_end + 2;
+
+    int found = 0;
+
+    while (line < header_end) {
+        char *line_end = strstr(line, "\r\n");
+
+        if (line_end == NULL || line_end > header_end) {
+            return -1;
+        }
+
+        char *colon = memchr(
+            line,
+            ':',
+            (size_t)(line_end - line)
+        );
+
+        if (colon == NULL) {
+            return -1;
+        }
+
+        size_t name_length = (size_t)(colon - line);
+
+        if (name_length == strlen("Transfer-Encoding") &&
+            strncasecmp(line, "Transfer-Encoding", name_length) == 0) {
+
+            if (found) {
+                return -1;
+            }
+
+            found = 1;
+        }
+
+        line = line_end + 2;
+    }
+
+    return found;
+}
 
 int main(){
 
@@ -441,17 +492,34 @@ int main(){
                 printf("Complete HTTP headers received!\n");
 
                 // Extract Content-Length.
-                int result = get_content_length(buffer, &content_length);
+                int content_length_result =
+                get_content_length(buffer, &content_length);
 
-                if (result == -1) {
-                    fprintf(stderr, "Invalid Content-Length header.\n");
+                int transfer_encoding =
+                    get_transfer_encoding(buffer);
+
+                if (content_length_result == -1 || transfer_encoding == -1) {
+                    fprintf(stderr, "Invalid request framing headers.\n");
                     close(client_fd);
                     close(server_fd);
                     return 1;
                 }
 
-                // No Content-Length means no body in our current implementation.
-                if (result == 0) {
+                if (content_length_result == 1 && transfer_encoding == 1) {
+                    fprintf(stderr, "Conflicting request framing headers.\n");
+                    close(client_fd);
+                    close(server_fd);
+                    return 1;
+                }
+
+                if (transfer_encoding == 1) {
+                    fprintf(stderr, "Chunked transfer encoding is not supported yet.\n");
+                    close(client_fd);
+                    close(server_fd);
+                    return 1;
+                }
+
+                if (content_length_result == 0) {
                     content_length = 0;
                 }
 
