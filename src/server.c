@@ -10,6 +10,41 @@
 #include <stddef.h>
 #include <errno.h>
 
+int parse_request_line(
+    const char *buffer,
+    char *method,
+    char *path,
+    char *version
+) {
+    int position = 0;
+
+    int parsed = sscanf(
+        buffer,
+        "%7s %255s %15s%n",
+        method,
+        path,
+        version,
+        &position
+    );
+
+    if (parsed != 3) {
+        return -1;
+    }
+
+    // The third token must end exactly at CRLF.
+    if (buffer[position] != '\r' ||
+        buffer[position + 1] != '\n') {
+        return -1;
+    }
+
+    // Initially, support HTTP/1.1 only.
+    if (strcmp(version, "HTTP/1.1") != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
 int send_all(int client_fd, const char *data, size_t length) {
     size_t total_sent = 0;
 
@@ -372,17 +407,21 @@ int main(){
     parse_headers(buffer);
 
     //here after receiving the bytes from the client, we have to standardize this according to the HTTP Request format.
-    char method[8],path[256],version[16];
+    char method[8];
+    char path[256];
+    char version[16];
 
-    int parsed = sscanf(buffer, "%7s %255s %15s",method,path,version);
+    if (parse_request_line(buffer, method, path, version) == -1) {
+        fprintf(stderr, "Invalid HTTP request line.\n");
 
-    if(parsed == 3){
-        printf("HTTP Method: %s\n", method);
-        printf("Request Path: %s\n", path);
-        printf("HTTP Version: %s\n", version);
-    }else{
-        printf("Invalid HTTP request line\n");
+        close(client_fd);
+        close(server_fd);
+        return 1;
     }
+
+    printf("Method: %s\n", method);
+    printf("Path: %s\n", path);
+    printf("Version: %s\n", version);
 
     // if (bytes_received == -1) {
     //     perror("recv failed");
