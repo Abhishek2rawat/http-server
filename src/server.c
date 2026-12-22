@@ -205,7 +205,16 @@ int get_content_length(char *buffer, size_t *content_length) {
         return -1;
     }
 
-    char *line = strstr(buffer, "\r\n") + 2;
+    char *request_line_end = strstr(buffer, "\r\n");
+
+    if (request_line_end == NULL || request_line_end >= header_end) {
+        return -1;
+    }
+
+    char *line = request_line_end + 2;
+
+    int found = 0;
+    size_t parsed_length = 0;
 
     while (line < header_end) {
         char *line_end = strstr(line, "\r\n");
@@ -214,11 +223,27 @@ int get_content_length(char *buffer, size_t *content_length) {
             return -1;
         }
 
-        char *colon = memchr(line, ':', (size_t)(line_end - line));
+        char *colon = memchr(
+            line,
+            ':',
+            (size_t)(line_end - line)
+        );
 
-        if (colon != NULL &&
-            (size_t)(colon - line) == strlen("Content-Length") &&
-            strncasecmp(line, "Content-Length", strlen("Content-Length")) == 0) {
+        if (colon == NULL) {
+            return -1;
+        }
+
+        size_t name_length = (size_t)(colon - line);
+
+        if (name_length == strlen("Content-Length") &&
+            strncasecmp(line, "Content-Length", name_length) == 0) {
+
+            // Reject duplicate Content-Length.
+            if (found) {
+                return -1;
+            }
+
+            found = 1;
 
             char *value = colon + 1;
 
@@ -227,13 +252,21 @@ int get_content_length(char *buffer, size_t *content_length) {
                 value++;
             }
 
-            if (value == line_end) {
+            char *value_end = line_end;
+
+            while (value_end > value &&
+                   (*(value_end - 1) == ' ' ||
+                    *(value_end - 1) == '\t')) {
+                value_end--;
+            }
+
+            if (value == value_end) {
                 return -1;
             }
 
             size_t length = 0;
 
-            while (value < line_end) {
+            while (value < value_end) {
                 if (*value < '0' || *value > '9') {
                     return -1;
                 }
@@ -248,14 +281,18 @@ int get_content_length(char *buffer, size_t *content_length) {
                 value++;
             }
 
-            *content_length = length;
-            return 1;
+            parsed_length = length;
         }
 
         line = line_end + 2;
     }
 
-    return 0; // Content-Length not found
+    if (!found) {
+        return 0;
+    }
+
+    *content_length = parsed_length;
+    return 1;
 }
 
 
