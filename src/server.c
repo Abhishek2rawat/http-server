@@ -9,6 +9,81 @@
 #include <strings.h>  // strncasecmp()
 #include <stddef.h>
 #include <errno.h>
+#include <ctype.h>
+
+int is_valid_header_name(const char *name, size_t length) {
+    if (length == 0) {
+        return 0;
+    }
+
+    for (size_t i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)name[i];
+
+        if (!isalnum(c) &&
+            c != '!' && c != '#' && c != '$' &&
+            c != '%' && c != '&' && c != '\'' &&
+            c != '*' && c != '+' && c != '-' &&
+            c != '.' && c != '^' && c != '_' &&
+            c != '`' && c != '|' && c != '~') {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+int validate_headers(char *buffer) {
+    char *header_end = strstr(buffer, "\r\n\r\n");
+
+    if (header_end == NULL) {
+        return -1;
+    }
+
+    char *line = strstr(buffer, "\r\n");
+
+    if (line == NULL) {
+        return -1;
+    }
+
+    line += 2; // Skip request line.
+
+    while (line < header_end) {
+        char *line_end = strstr(line, "\r\n");
+
+        if (line_end == NULL || line_end > header_end) {
+            return -1;
+        }
+
+        char *colon = memchr(
+            line,
+            ':',
+            (size_t)(line_end - line)
+        );
+
+        if (colon == NULL) {
+            return -1;
+        }
+
+        size_t name_length = (size_t)(colon - line);
+
+        if (!is_valid_header_name(line, name_length)) {
+            return -1;
+        }
+
+        // Validate header value.
+        for (char *p = colon + 1; p < line_end; p++) {
+            unsigned char c = (unsigned char)*p;
+
+            if ((c < 32 && c != '\t') || c == 127) {
+                return -1;
+            }
+        }
+
+        line = line_end + 2;
+    }
+
+    return 0;
+}
 
 int parse_request_line(
     const char *buffer,
@@ -182,7 +257,6 @@ int get_content_length(char *buffer, size_t *content_length) {
 
     return 0; // Content-Length not found
 }
-
 
 
 int main(){
@@ -382,6 +456,16 @@ int main(){
         close(server_fd);
         return 1;
     }
+
+    if (validate_headers(buffer) == -1) {
+        fprintf(stderr, "Invalid HTTP headers.\n");
+
+        close(client_fd);
+        close(server_fd);
+        return 1;
+    }
+
+    printf("HTTP headers are valid.\n");
 
     size_t body_received = total_received - header_size;
 
