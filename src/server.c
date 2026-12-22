@@ -168,11 +168,61 @@ int main(){
 
     printf("Client connected successfully!\n");
 
+    // char buffer[8192];
+    // size_t total_received = 0;
+
+    // while (total_received < sizeof(buffer) - 1) {
+
+    //     ssize_t bytes_received = recv(
+    //         client_fd,
+    //         buffer + total_received,
+    //         sizeof(buffer) - 1 - total_received,
+    //         0
+    //     );
+
+    //     if (bytes_received == -1) {
+    //         perror("recv failed");
+    //         close(client_fd);
+    //         close(server_fd);
+    //         return 1;
+    //     }
+
+    //     if (bytes_received == 0) {
+    //         printf("Client disconnected before completing headers.\n");
+    //         close(client_fd);
+    //         close(server_fd);
+    //         return 1;
+    //     }
+
+    //     total_received += bytes_received;
+
+    //     buffer[total_received] = '\0';
+
+    //     if (strstr(buffer, "\r\n\r\n") != NULL) {
+    //         printf("Complete HTTP headers received!\n");
+    //         break;
+    //     }
+    // }
+
+    // if (strstr(buffer, "\r\n\r\n") == NULL) {
+    //     printf("HTTP headers too large or incomplete.\n");
+    //     close(client_fd);
+    //     close(server_fd);
+    //     return 1;
+    // }
+    
+    //single loop receiving the bytes and getting the headers and body bytes seperately and then parsing the headers and body separately.
     char buffer[8192];
     size_t total_received = 0;
 
+    size_t header_size = 0;
+    size_t content_length = 0;
+
+    int headers_complete = 0;
+
     while (total_received < sizeof(buffer) - 1) {
 
+        // Receive more data into the buffer.
         ssize_t bytes_received = recv(
             client_fd,
             buffer + total_received,
@@ -188,36 +238,107 @@ int main(){
         }
 
         if (bytes_received == 0) {
-            printf("Client disconnected before completing headers.\n");
+            fprintf(stderr, "Client disconnected before request was complete.\n");
             close(client_fd);
             close(server_fd);
             return 1;
         }
 
-        total_received += bytes_received;
-
+        total_received += (size_t)bytes_received;
         buffer[total_received] = '\0';
 
-        if (strstr(buffer, "\r\n\r\n") != NULL) {
-            printf("Complete HTTP headers received!\n");
-            break;
+        // STEP 1: Check whether HTTP headers are complete.
+        if (!headers_complete) {
+
+            char *header_end = strstr(buffer, "\r\n\r\n");
+
+            if (header_end != NULL) {
+
+                headers_complete = 1;
+
+                // Calculate header size, including \r\n\r\n.
+                header_size = (size_t)(header_end - buffer) + 4;
+
+                printf("Complete HTTP headers received!\n");
+
+                // Extract Content-Length.
+                int result = get_content_length(buffer, &content_length);
+
+                if (result == -1) {
+                    fprintf(stderr, "Invalid Content-Length header.\n");
+                    close(client_fd);
+                    close(server_fd);
+                    return 1;
+                }
+
+                // No Content-Length means no body in our current implementation.
+                if (result == 0) {
+                    content_length = 0;
+                }
+
+                // Make sure the declared body fits in the buffer.
+                if (content_length > sizeof(buffer) - 1 - header_size) {
+                    fprintf(stderr, "Request body too large.\n");
+                    close(client_fd);
+                    close(server_fd);
+                    return 1;
+                }
+            }
+        }
+
+        // STEP 2: Once headers are complete, check the body.
+        if (headers_complete) {
+
+            size_t body_received = total_received - header_size;
+
+            // Reject unexpected extra bytes when Content-Length is absent.
+            if (content_length == 0 && body_received > 0) {
+                fprintf(stderr, "Unexpected data after headers.\n");
+                close(client_fd);
+                close(server_fd);
+                return 1;
+            }
+
+            // STEP 3: Stop only when the complete body has arrived.
+            if (body_received == content_length) {
+                printf("Complete HTTP request received!\n");
+                break;
+            }
         }
     }
 
-    if (strstr(buffer, "\r\n\r\n") == NULL) {
-        printf("HTTP headers too large or incomplete.\n");
+    // STEP 4: Check whether we received the complete request.
+    if (!headers_complete) {
+        fprintf(stderr, "HTTP headers too large or incomplete.\n");
         close(client_fd);
         close(server_fd);
         return 1;
     }
 
+    size_t body_received = total_received - header_size;
+
+    if (body_received != content_length) {
+        fprintf(stderr, "HTTP request body incomplete or too large.\n");
+        close(client_fd);
+        close(server_fd);
+        return 1;
+    }
+
+    // STEP 5: Identify the body.
+    char *request_body = buffer + header_size;
+
     printf("Received HTTP request:\n%s\n", buffer);
 
-    //calling to the function to parse the headers
+    printf("Content-Length: %zu\n", content_length);
+
+    printf("Request body:\n");
+    fwrite(request_body, 1, body_received, stdout);
+    printf("\n");
+
+    // STEP 6: Parse the headers.
     parse_headers(buffer);
 
     //here after receiving the bytes from the client, we have to standardize this according to the HTTP Request format.
-
     char method[8],path[256],version[16];
 
     int parsed = sscanf(buffer, "%7s %255s %15s",method,path,version);
