@@ -5,6 +5,8 @@
 #include <arpa/inet.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdint.h>   // SIZE_MAX
+#include <strings.h>  // strncasecmp()
 
 void parse_headers(char *buffer) {
     char *line = strstr(buffer, "\r\n");
